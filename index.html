@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <meta name="theme-color" content="#222222">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>9人制バレーボール競技得点板 （Nishi）</title>
+    <style>
+        html, body {
+            margin: 0; padding: 0; 
+            width: 100%; height: 100vh;
+            font-family: sans-serif;
+            background-color: #111; color: #fff;
+            touch-action: manipulation; 
+            display: flex; flex-direction: column;
+        }
+
+        .header { 
+            height: 8%; display: flex; justify-content: space-between; align-items: center; padding: 0 10px; background: #222; 
+            box-sizing: border-box;
+        }
+        
+        .scoreboard { 
+            flex: 1; display: flex; width: 100%; overflow: hidden; box-sizing: border-box;
+        }
+
+        .team-zone { 
+            flex: 1 1 50%; max-width: 50%; min-width: 0; 
+            display: flex; flex-direction: column; align-items: center; 
+            border: 1px solid #333; padding: 8px 4px; box-sizing: border-box;
+            transition: background-color 0.3s;
+        }
+        #zoneA { background-color: #1a2a3a; order: 1; }
+        #zoneB { background-color: #3a1a1a; order: 2; }
+        
+        .team-header-box {
+            display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-bottom: 5px;
+        }
+        .team-name { font-size: 1.4rem; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        
+        .color-picker {
+            width: 24px; height: 24px; border: none; border-radius: 4px; padding: 0; cursor: pointer;
+            background: transparent; flex-shrink: 0;
+        }
+        .color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+        .color-picker::-webkit-color-swatch { border: 1px solid #777; border-radius: 4px; }
+
+        .serve-marker {
+            font-size: 0.8rem; font-weight: bold; padding: 3px 8px; border-radius: 10px;
+            background-color: #222; color: #555; border: 1px solid #444; visibility: visible; transition: all 0.2s;
+            cursor: pointer; flex-shrink: 0;
+        }
+        .serve-marker.active {
+            background-color: #00ff66; color: #000; border-color: #fff;
+            box-shadow: 0 0 10px #00ff66; text-shadow: none;
+        }
+
+        .set-marker-box {
+            font-size: 1rem; color: #ffcc00; font-weight: bold; margin-bottom: 4px;
+        }
+
+        .score { font-size: 4.8rem; font-weight: bold; margin: 0; line-height: 1; }
+        
+        .score-history {
+            font-size: 0.85rem; color: #ddd; margin: 6px 0; min-height: 1.2rem; text-align: center;
+            display: flex; flex-direction: column; gap: 2px;
+        }
+
+        .status-display {
+            display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.95rem; margin-bottom: 6px; color: #aaa;
+            width: 100%;
+        }
+        .to-lamp { color: #ffcc00; font-weight: bold; }
+        .sub-counter { color: #5bc0de; font-weight: bold; }
+        .fault-text { color: #ff4444; font-weight: bold; }
+        
+        .log-container {
+            width: 85%; height: 120px; background: rgba(0,0,0,0.3); border: 1px solid #444;
+            border-radius: 4px; overflow-y: auto; padding: 4px 6px; font-size: 0.85rem; color: #ddd;
+            margin-bottom: 6px; box-sizing: border-box; text-align: left;
+        }
+        .log-item { margin: 2px 0; white-space: nowrap; font-family: monospace; }
+
+        .server-info-box {
+            background: rgba(0,0,0,0.4); padding: 6px 8px; border-radius: 4px; margin: 2px 0; 
+            text-align: center; font-size: 0.95rem; border: 1px solid #444; width: 85%; box-sizing: border-box;
+        }
+        .serving-now { color: #00ff66; font-weight: bold; }
+        .serving-next { color: #ffaa00; font-weight: bold; }
+
+        .court-row {
+            display: flex; gap: 6px; overflow-x: auto; width: 100%; padding: 5px 0;
+            -webkit-overflow-scrolling: touch; box-sizing: border-box;
+        }
+        .court-row::-webkit-scrollbar { display: none; }
+
+        .player-container { display: flex; flex-direction: column; gap: 4px; align-items: center; flex-shrink: 0; }
+        
+        .mini-pos {
+            background: #444; width: 48px; padding: 6px 0; text-align: center;
+            font-size: 1.15rem; font-weight: bold; border-radius: 4px; border: 1px solid #555;
+            transition: all 0.3s;
+        }
+        .mini-pos.active-server {
+            background: #a6ff00 !important; color: #000 !important; border-color: #fff !important;
+            box-shadow: 0 0 8px #a6ff00; font-weight: 900;
+        }
+        
+        .player-btn {
+            padding: 5px 10px; font-size: 0.85rem; border: none; border-radius: 4px;
+            background: #666; color: #fff; font-weight: bold; cursor: pointer;
+        }
+
+        .main-controls { 
+            display: flex; flex-direction: column; gap: 4px; width: 100%; margin-top: auto; padding-top: 5px;
+        }
+        .control-row { display: flex; gap: 4px; width: 100%; }
+        
+        .control-btn { 
+            flex: 1; padding: 8px 0; font-size: 0.75rem; font-weight: bold;
+            background: #444; border: none; border-radius: 4px; color: #fff; text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div style="display: flex; gap: 6px;">
+            <button class="control-btn" style="flex:none; padding: 4px 10px;" onclick="toggleCourt()">🔄</button>
+            <button class="control-btn" style="flex:none; padding: 4px 10px; background:#666;" onclick="undoState()">↩️ 戻る</button>
+        </div>
+        <div id="setIndicator" style="font-size: 1rem; font-weight: bold;">第 1 セット</div>
+        <button class="control-btn" style="flex:none; padding: 4px 12px; background:#555;" onclick="resetAll()">リセット</button>
+    </div>
+
+    <div class="scoreboard">
+        <div id="zoneA" class="team-zone" onclick="addScore('A')">
+            <div class="team-header-box" onclick="event.stopPropagation(); selectInitialServer('A')">
+                <div id="nameA" class="team-name" onclick="event.stopPropagation(); editTeamName('A')">TEAM A</div>
+                <input type="color" id="colorPickerA" value="#1a2a3a" class="color-picker" onclick="event.stopPropagation();" onchange="changeColor('A', this.value)">
+                <div id="markerA" class="serve-marker active">サービス</div>
+            </div>
+            
+            <div class="set-marker-box">取得セット: <span id="setMarkerA">◯ ◯</span></div>
+            <div id="scoreA" class="score">0</div>
+            <div id="scoreHistoryA" class="score-history"></div>
+            
+            <div class="status-display">
+                <div>T.O: <span id="toA" class="to-lamp">◯ ◯</span></div>
+                <div>選手交代: <span id="subA" class="sub-counter">0/6</span></div>
+                <div>サービスミス: <span id="faultA" class="fault-text">ノーミス</span></div>
+            </div>
+
+            <div class="log-container" id="logA" onclick="event.stopPropagation();"></div>
+
+            <div class="server-info-box" id="serverBoxA">
+                <div>Serving: <span id="srvNowA" class="serving-now">#--</span></div>
+                <div>Next: <span id="srvNextA" class="serving-next">#--</span></div>
+            </div>
+
+            <div class="court-row" id="courtA" onclick="event.stopPropagation();"></div>
+            
+            <div class="main-controls">
+                <div class="control-row">
+                    <button class="control-btn" style="background:#d9534f;" onclick="event.stopPropagation(); serveFault('A')">⚠️サービスミス</button>
+                    <button class="control-btn" style="background:#f0ad4e; color:#000;" onclick="event.stopPropagation(); takeTimeout('A')">⏱️T.O</button>
+                </div>
+                <div class="control-row">
+                    <button class="control-btn" style="background:#5bc0de; color:#000;" onclick="event.stopPropagation(); openMemberModal('A')">👥配置設定</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="zoneB" class="team-zone" onclick="addScore('B')">
+            <div class="team-header-box" onclick="event.stopPropagation(); selectInitialServer('B')">
+                <div id="nameB" class="team-name" onclick="event.stopPropagation(); editTeamName('B')">TEAM B</div>
+                <input type="color" id="colorPickerB" value="#3a1a1a" class="color-picker" onclick="event.stopPropagation();" onchange="changeColor('B', this.value)">
+                <div id="markerB" class="serve-marker">サービス</div>
+            </div>
+
+            <div class="set-marker-box">取得セット: <span id="setMarkerB">◯ ◯</span></div>
+            <div id="scoreB" class="score">0</div>
+            <div id="scoreHistoryB" class="score-history"></div>
+            
+            <div class="status-display">
+                <div>T.O: <span id="toB" class="to-lamp">◯ ◯</span></div>
+                <div>選手交代: <span id="subB" class="sub-counter">0/6</span></div>
+                <div>サービスミス: <span id="faultB" class="fault-text">ノーミス</span></div>
+            </div>
+
+            <div class="log-container" id="logB" onclick="event.stopPropagation();"></div>
+
+            <div class="server-info-box" id="serverBoxB">
+                <div>Serving: <span id="srvNowB" class="serving-now">#--</span></div>
+                <div>Next: <span id="srvNextB" class="serving-next">#--</span></div>
+            </div>
+
+            <div class="court-row" id="courtB" onclick="event.stopPropagation();"></div>
+            
+            <div class="main-controls">
+                <div class="control-row">
+                    <button class="control-btn" style="background:#d9534f;" onclick="event.stopPropagation(); serveFault('B')">⚠️サービスミス</button>
+                    <button class="control-btn" style="background:#f0ad4e; color:#000;" onclick="event.stopPropagation(); takeTimeout('B')">⏱️T.O</button>
+                </div>
+                <div class="control-row">
+                    <button class="control-btn" style="background:#5bc0de; color:#000;" onclick="event.stopPropagation(); openMemberModal('B')">👥配置設定</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="memberModal" class="modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.95); z-index:100; padding:20px; box-sizing:border-box; overflow-y:auto;">
+        <div style="display:flex; justify-content:between; align-items:center; border-bottom:1px solid #444; padding-bottom:10px;">
+            <h3 id="modalTitle" style="margin:0; color:#5bc0de;">メンバー配置</h3>
+            <button class="control-btn" style="flex:none; padding:6px 15px; background:#d9534f;" onclick="document.getElementById('memberModal').style.display='none'">閉じる</button>
+        </div>
+        <p style="margin:10px 0 5px 0; font-size:0.9rem; color:#aaa;">15人の背番号をカンマ( , )区切りで入力：</p>
+        <input type="text" id="rawInput" style="width:100%; padding:10px; box-sizing:border-box; background:#222; border:1px solid #666; color:#fff; font-size:1.1rem; border-radius:5px;" oninput="refreshSelectOptions()">
+        <p style="margin:15px 0 5px 0; font-size:0.9rem; color:#aaa;">並べる選手を選択（左からサービス順1番〜9番になります）：</p>
+        <div id="setupRow" style="display:flex; gap:8px; overflow-x:auto; padding:15px 0;"></div>
+        <div style="margin-top:20px;">
+            <button class="control-btn" style="background:#5cb85c; color:#fff; font-size:1.1rem; width:100%; padding:12px;" onclick="saveMemberSetup()">決定して適用</button>
+        </div>
+    </div>
+
+    <script>
+        let teamData = {
+            A: { court: [1,2,3,4,5,6,7,8,9], bench: [10,11,12,13,14,15], history: {}, deadBench: [], deadCourt: [], timeouts: 2, faults: 0, subs: 0, serverIndex: 0, color: '#1a2a3a', hasServed: true, actionLog: [] },
+            B: { court: [1,2,3,4,5,6,7,8,9], bench: [10,11,12,13,14,15], history: {}, deadBench: [], deadCourt: [], timeouts: 2, faults: 0, subs: 0, serverIndex: 0, color: '#3a1a1a', hasServed: false, actionLog: [] }
+        };
+        let currentEditingTeam = 'A';
+        let scoreA = 0, scoreB = 0;
+        let nameA = "TEAM A", nameB = "TEAM B";
+        let currentServer = 'A'; 
+        let isSetOver = false; 
+        
+        let currentSet = 1;
+        let setsWonA = 0;
+        let setsWonB = 0;
+        let setScores = []; 
+
+        let stateHistory = [];
+
+        function saveState() {
+            const currentState = {
+                scoreA, scoreB, nameA, nameB, currentServer, isSetOver,
+                currentSet, setsWonA, setsWonB,
+                courtOrderA: document.getElementById('zoneA').style.order || "1", 
+                setScores: JSON.parse(JSON.stringify(setScores)),
+                teamData: JSON.parse(JSON.stringify(teamData)) 
+            };
+            stateHistory.push(currentState);
+            if (stateHistory.length > 50) stateHistory.shift();
+        }
+
+        function undoState() {
+            if (stateHistory.length === 0) { alert("これ以上前に戻ることはできません。"); return; }
+            
+            const prevState = stateHistory.pop();
+            scoreA = prevState.scoreA; scoreB = prevState.scoreB;
+            nameA = prevState.nameA; nameB = prevState.nameB;
+            currentServer = prevState.currentServer; isSetOver = prevState.isSetOver;
+            currentSet = prevState.currentSet;
+            setsWonA = prevState.setsWonA; setsWonB = prevState.setsWonB;
+            setScores = prevState.setScores;
+            teamData = prevState.teamData;
+
+            document.getElementById('scoreA').innerText = scoreA;
+            document.getElementById('scoreB').innerText = scoreB;
+            document.getElementById('nameA').innerText = nameA;
+            document.getElementById('nameB').innerText = nameB;
+            document.getElementById('setIndicator').innerText = `第 ${currentSet} セット`;
+            
+            document.getElementById('zoneA').style.order = prevState.courtOrderA;
+            document.getElementById('zoneB').style.order = prevState.courtOrderA === "1" ? "2" : "1";
+
+            document.getElementById('zoneA').style.backgroundColor = teamData.A.color;
+            document.getElementById('zoneB').style.backgroundColor = teamData.B.color;
+            document.getElementById('colorPickerA').value = teamData.A.color;
+            document.getElementById('colorPickerB').value = teamData.B.color;
+            
+            updateSetMarkersAndHistory();
+            updateServeMarker(); 
+            updateLogDisplay('A');
+            updateLogDisplay('B');
+        }
+
+        window.onload = () => { 
+            updateDisplay('A'); updateDisplay('B'); 
+            updateServeMarker(); updateSetMarkersAndHistory(); 
+            updateLogDisplay('A'); updateLogDisplay('B');
+        };
+
+        function updateDisplay(team) {
+            const container = document.getElementById(`court${team}`);
+            container.innerHTML = '';
+            
+            const idx = teamData[team].serverIndex;
+            const nextIdx = (idx + 1) % 9;
+
+            teamData[team].court.forEach((num, i) => {
+                const div = document.createElement('div');
+                div.className = 'player-container';
+                
+                const isServingNow = (currentServer === team && i === idx);
+                const activeClass = isServingNow ? 'active-server' : '';
+
+                div.innerHTML = `<div class="mini-pos ${activeClass}">#${num}</div><button class="player-btn" onclick="subPlayer('${team}', ${num})">交代</button>`;
+                container.appendChild(div);
+            });
+
+            document.getElementById(`srvNow${team}`).innerText = `#${teamData[team].court[idx]}`;
+            document.getElementById(`srvNext${team}`).innerText = `#${teamData[team].court[nextIdx]}`;
+
+            document.getElementById(`sub${team}`).innerText = `${teamData[team].subs}/6`;
+
+            const toEl = document.getElementById(`to${team}`);
+            if (teamData[team].timeouts === 2) toEl.innerText = "◯ ◯";
+            else if (teamData[team].timeouts === 1) toEl.innerText = "◯ ●";
+            else toEl.innerText = "TO終了";
+
+            const faultEl = document.getElementById(`fault${team}`);
+            if (teamData[team].faults === 0) { faultEl.innerText = "ノーミス"; faultEl.style.color = "#aaa"; }
+            else { faultEl.innerText = "1stミス"; faultEl.style.color = "#ff4444"; }
+        }
+
+        function updateLogDisplay(team) {
+            const logEl = document.getElementById(`log${team}`);
+            const logs = teamData[team].actionLog || [];
+            if (logs.length === 0) {
+                logEl.innerHTML = '<div style="color:#555; font-size:0.75rem; text-align:center; padding-top:28px;">履歴なし</div>';
+            } else {
+                logEl.innerHTML = logs.map(log => `<div class="log-item">${log}</div>`).join('');
+                logEl.scrollTop = logEl.scrollHeight; 
+            }
+        }
+
+        function updateServeMarker() {
+            const markerA = document.getElementById('markerA');
+            const markerB = document.getElementById('markerB');
+            if (currentServer === 'A') { markerA.className = "serve-marker active"; markerB.className = "serve-marker"; } 
+            else { markerA.className = "serve-marker"; markerB.className = "serve-marker active"; }
+            
+            updateDisplay('A');
+            updateDisplay('B');
+        }
+
+        function updateSetMarkersAndHistory() {
+            const getMarker = (won) => won === 0 ? "◯ ◯" : won === 1 ? "● ◯" : "● ●";
+            document.getElementById('setMarkerA').innerText = getMarker(setsWonA);
+            document.getElementById('setMarkerB').innerText = getMarker(setsWonB);
+
+            let htmlA = ""; let htmlB = "";
+            setScores.forEach(s => {
+                htmlA += `<div>[${s.setNum}set] ${s.a} - ${s.b}</div>`;
+                htmlB += `<div>[${s.setNum}set] ${s.b} - ${s.a}</div>`;
+            });
+            document.getElementById('scoreHistoryA').innerHTML = htmlA;
+            document.getElementById('scoreHistoryB').innerHTML = htmlB;
+        }
+
+        function changeColor(team, colorHex) {
+            saveState();
+            teamData[team].color = colorHex;
+            document.getElementById(`zone${team}`).style.backgroundColor = colorHex;
+        }
+
+        function selectInitialServer(team) {
+            if (isSetOver) return;
+            if (scoreA === 0 && scoreB === 0 && currentSet === 1) {
+                saveState(); 
+                if (currentServer === team) {
+                    teamData[team].serverIndex = (teamData[team].serverIndex + 1) % 9;
+                } else {
+                    currentServer = team;
+                    teamData[team].hasServed = true;
+                    const enemy = team === 'A' ? 'B' : 'A';
+                    teamData[enemy].hasServed = false;
+                }
+                updateServeMarker();
+            }
+        }
+
+        function addScore(team) {
+            if (isSetOver) return; 
+
+            saveState(); 
+
+            // ラリー開始時のサーバーと得点チームを記憶
+            const serverOfThisRally = currentServer;
+            const scorerOfThisRally = team;
+
+            if (currentServer !== team) {
+                if (teamData[team].hasServed) {
+                    teamData[team].serverIndex = (teamData[team].serverIndex + 1) % 9;
+                } else {
+                    teamData[team].hasServed = true;
+                }
+            }
+
+            if (team === 'A') { scoreA++; document.getElementById('scoreA').innerText = scoreA; } 
+            else { scoreB++; document.getElementById('scoreB').innerText = scoreB; }
+            
+            currentServer = team;
+            teamData.A.faults = 0; teamData.B.faults = 0;
+
+            updateServeMarker();
+            checkSetEnd(serverOfThisRally, scorerOfThisRally);
+        }
+
+        function checkSetEnd(lastServer, lastScorer) {
+            if ((scoreA >= 21 || scoreB >= 21) && Math.abs(scoreA - scoreB) >= 2) {
+                isSetOver = true; 
+                saveState(); 
+
+                const winner = scoreA > scoreB ? 'A' : 'B';
+                const winnerName = winner === 'A' ? nameA : nameB;
+                
+                if (winner === 'A') setsWonA++; else setsWonB++;
+                
+                setScores.push({ setNum: currentSet, a: scoreA, b: scoreB });
+                updateSetMarkersAndHistory();
+
+                setTimeout(() => { 
+                    if (setsWonA === 2 || setsWonB === 2) {
+                        alert(`試合終了！\n「${winnerName}」チームがセットカウント ${winner==='A'?setsWonA:setsWonB} - ${winner==='A'?setsWonB:setsWonA} で勝利しました！`);
+                    } else {
+                        if (confirm(`第${currentSet}セット終了！\n「${winnerName}」チームがセットを取りました。\n\n続けて次のセットへ移行し、コートチェンジを行いますか？`)) {
+                            startNextSet(lastServer, lastScorer);
+                        }
+                    }
+                }, 100);
+            }
+        }
+
+        function startNextSet(lastServer = 'A', lastScorer = 'A') {
+            saveState(); 
+
+            toggleCourt(); 
+
+            currentSet++;
+            document.getElementById('setIndicator').innerText = `第 ${currentSet} セット`;
+            
+            // 次セットの最初のサービスは、前セットの最後のサービスを行わなかったチーム
+            const nextStartingServer = lastServer === 'A' ? 'B' : 'A';
+            currentServer = nextStartingServer;
+
+            scoreA = 0; scoreB = 0;
+            isSetOver = false;
+
+            ['A', 'B'].forEach(team => {
+                teamData[team].timeouts = 2;
+                teamData[team].faults = 0;
+                teamData[team].subs = 0;
+                teamData[team].deadBench = [];
+                teamData[team].deadCourt = [];
+                teamData[team].history = {};
+                teamData[team].actionLog = []; 
+                
+                // 次セット開始チームのみ、相手の連続得点でセットが終わっていた場合は実質的なサイドアウト処理
+                if (team === nextStartingServer) {
+                    if (lastScorer !== nextStartingServer) {
+                        // ★修正箇所：試合を通して初めてのサービスだった場合は順番を進めず、フラグだけを折る
+                        if (teamData[team].hasServed) {
+                            teamData[team].serverIndex = (teamData[team].serverIndex + 1) % 9;
+                        } else {
+                            teamData[team].hasServed = true;
+                        }
+                    }
+                }
+                
+                updateLogDisplay(team);
+            });
+
+            document.getElementById('scoreA').innerText = 0;
+            document.getElementById('scoreB').innerText = 0;
+            
+            updateServeMarker();
+        }
+
+        function takeTimeout(team) {
+            if (isSetOver) return;
+            if (teamData[team].timeouts > 0) { 
+                saveState(); 
+                teamData[team].timeouts--; 
+                
+                const myScore = team === 'A' ? scoreA : scoreB;
+                const enemyScore = team === 'A' ? scoreB : scoreA;
+                teamData[team].actionLog.push(`⏱️ T.O [${myScore}-${enemyScore}]`);
+
+                updateDisplay(team); 
+                updateLogDisplay(team);
+            } 
+            else { alert("すでに今セットのタイムアウトを2回使い切っています。"); }
+        }
+
+        function serveFault(team) {
+            if (isSetOver) return;
+            if (currentServer !== team) { alert("現在、サービスの権利があるチームのみサービスミスを記録できます。"); return; }
+
+            saveState(); 
+
+            const serverOfThisRally = team;
+            const enemy = team === 'A' ? 'B' : 'A';
+            const scorerOfThisRally = enemy;
+
+            teamData[team].faults++;
+            if (teamData[team].faults >= 2) {
+                alert(`${team === 'A' ? nameA : nameB}が2回連続でサービスミスをしたため、相手に1点が入ります。`);
+                
+                if (teamData[enemy].hasServed) { teamData[enemy].serverIndex = (teamData[enemy].serverIndex + 1) % 9; } 
+                else { teamData[enemy].hasServed = true; }
+
+                if (team === 'A') { scoreB++; document.getElementById('scoreB').innerText = scoreB; currentServer = 'B'; } 
+                else { scoreA++; document.getElementById('scoreA').innerText = scoreA; currentServer = 'A'; }
+                
+                teamData.A.faults = 0; teamData.B.faults = 0;
+                
+                updateServeMarker();
+                checkSetEnd(serverOfThisRally, scorerOfThisRally);
+            } else {
+                updateDisplay(team);
+            }
+        }
+
+        function subPlayer(team, outNum) {
+            if (isSetOver) return;
+            
+            if (teamData[team].subs >= 6) { alert("選手交代回数の上限（6回）に達しているため、これ以上交代できません。"); return; }
+            if (teamData[team].deadCourt.includes(outNum)) { alert(`【公式ルール制限】#${outNum} は一度交代してコートに戻ってきているため、このセット内ではもう交代できません。`); return; }
+
+            let requiredInNum = null;
+            for (let originalCourtNum in teamData[team].history) {
+                if (teamData[team].history[originalCourtNum] === outNum) { 
+                    requiredInNum = parseInt(originalCourtNum); 
+                    break; 
+                }
+            }
+
+            let availableBench = [];
+            if (requiredInNum !== null) {
+                if (teamData[team].bench.includes(requiredInNum)) availableBench = [requiredInNum];
+            } else {
+                availableBench = teamData[team].bench.filter(n => {
+                    if (teamData[team].deadBench.includes(n)) return false;
+                    if (teamData[team].history.hasOwnProperty(n)) return false;
+                    return true;
+                });
+            }
+
+            if (availableBench.length === 0) { alert("ルール上、交代可能なベンチメンバーがいません。"); return; }
+
+            const promptMsg = requiredInNum !== null 
+                ? `【公式ルール制限】#${outNum}は、元いたスターティングメンバーとしか交代できません。\n交代して入る背番号を入力してください: ${availableBench.join(', ')}`
+                : `ベンチメンバーから交代する背番号を入力してください:\n(候補: ${availableBench.join(', ')})`;
+
+            const inStr = prompt(promptMsg);
+            if (!inStr) return;
+            const inNum = parseInt(inStr);
+
+            if (!availableBench.includes(inNum)) { alert("選択された選手はルール上、交代できません。"); return; }
+            
+            saveState(); 
+
+            const idx = teamData[team].court.indexOf(outNum);
+            
+            if (requiredInNum !== null) {
+                teamData[team].deadBench.push(outNum);
+                teamData[team].deadCourt.push(inNum);
+                delete teamData[team].history[inNum];
+            } else {
+                teamData[team].history[outNum] = inNum;
+            }
+
+            teamData[team].court[idx] = inNum;
+            teamData[team].bench = teamData[team].bench.filter(n => n != inNum);
+            teamData[team].bench.push(outNum);
+            
+            const myScore = team === 'A' ? scoreA : scoreB;
+            const enemyScore = team === 'A' ? scoreB : scoreA;
+            teamData[team].actionLog.push(`🔄 #${outNum}➔#${inNum} [${myScore}-${enemyScore}]`);
+
+            teamData[team].subs++; 
+            updateDisplay(team);
+            updateLogDisplay(team);
+        }
+
+        function openMemberModal(team) {
+            if (isSetOver) return;
+            currentEditingTeam = team;
+            document.getElementById('modalTitle').innerText = `${team === 'A' ? nameA : nameB} 配置設定`;
+            document.getElementById('rawInput').value = teamData[team].court.concat(teamData[team].bench).join(',');
+            const row = document.getElementById('setupRow');
+            row.innerHTML = '';
+            for(let i=0; i<9; i++) row.innerHTML += `<div style="background:#333; padding:10px; border-radius:6px; min-width:75px; text-align:center; flex-shrink:0; border:1px solid #555;">${i+1}番目<select id="s${i}"></select></div>`;
+            refreshSelectOptions();
+            for(let i=0; i<9; i++) document.getElementById(`s${i}`).value = teamData[team].court[i] || "";
+            document.getElementById('memberModal').style.display = 'block';
+        }
+
+        function refreshSelectOptions() {
+            const nums = document.getElementById('rawInput').value.split(',').map(n => n.trim());
+            for(let i=0; i<9; i++) {
+                const sel = document.getElementById(`s${i}`); const current = sel.value;
+                sel.innerHTML = '<option value="">--</option>';
+                nums.forEach(n => { if(n) sel.innerHTML += `<option value="${n}">#${n}</option>`; });
+                sel.value = current;
+            }
+        }
+
+        function saveMemberSetup() {
+            let court = [];
+            for(let i=0; i<9; i++) {
+                const val = document.getElementById(`s${i}`).value;
+                if(!val) { alert(`${i+1}番目の選手が選択されていません。`); return; }
+                court.push(parseInt(val));
+            }
+            if(new Set(court).size !== court.length) { alert("コート内で背番号が重複しています。"); return; }
+            const nums = document.getElementById('rawInput').value.split(',').map(n => parseInt(n.trim())).filter(n => !isNaN(n));
+            
+            saveState(); 
+
+            teamData[currentEditingTeam].court = court;
+            teamData[currentEditingTeam].bench = nums.filter(n => !court.includes(n));
+            teamData[currentEditingTeam].history = {};
+            teamData[currentEditingTeam].deadBench = [];
+            teamData[currentEditingTeam].deadCourt = [];
+            teamData[currentEditingTeam].subs = 0;
+            teamData[currentEditingTeam].serverIndex = 0; 
+            teamData[currentEditingTeam].actionLog = []; 
+            
+            updateDisplay(currentEditingTeam);
+            updateLogDisplay(currentEditingTeam);
+            document.getElementById('memberModal').style.display = 'none';
+        }
+
+        function editTeamName(team) {
+            const currentName = team === 'A' ? nameA : nameB;
+            const newName = prompt("チーム名を入力してください:", currentName);
+            if (newName && newName.trim() !== "") {
+                saveState(); 
+                if (team === 'A') nameA = newName; else nameB = newName;
+                document.getElementById(`name${team}`).innerText = newName;
+            }
+        }
+
+        function toggleCourt() {
+            saveState(); 
+            const zoneA = document.getElementById('zoneA'); const zoneB = document.getElementById('zoneB');
+            const currentOrderA = zoneA.style.order || "1";
+            if (currentOrderA === "2") { zoneA.style.order = "1"; zoneB.style.order = "2"; } 
+            else { zoneA.style.order = "2"; zoneB.style.order = "1"; }
+        }
+
+        function resetAll() {
+            if (confirm("試合を最初からやり直しますか？すべてのデータが初期化されます。")) {
+                saveState(); 
+
+                scoreA = 0; scoreB = 0;
+                document.getElementById('scoreA').innerText = 0;
+                document.getElementById('scoreB').innerText = 0;
+                currentServer = 'A'; 
+                isSetOver = false; 
+                
+                currentSet = 1;
+                setsWonA = 0; setsWonB = 0;
+                setScores = [];
+                document.getElementById('setIndicator').innerText = `第 1 セット`;
+
+                teamData = {
+                    A: { court: [1,2,3,4,5,6,7,8,9], bench: [10,11,12,13,14,15], history: {}, deadBench: [], deadCourt: [], timeouts: 2, faults: 0, subs: 0, serverIndex: 0, color: '#1a2a3a', hasServed: true, actionLog: [] },
+                    B: { court: [1,2,3,4,5,6,7,8,9], bench: [10,11,12,13,14,15], history: {}, deadBench: [], deadCourt: [], timeouts: 2, faults: 0, subs: 0, serverIndex: 0, color: '#3a1a1a', hasServed: false, actionLog: [] }
+                };
+                
+                document.getElementById('zoneA').style.backgroundColor = teamData.A.color;
+                document.getElementById('zoneB').style.backgroundColor = teamData.B.color;
+                document.getElementById('colorPickerA').value = teamData.A.color;
+                document.getElementById('colorPickerB').value = teamData.B.color;
+
+                updateDisplay('A'); updateDisplay('B'); 
+                updateServeMarker(); updateSetMarkersAndHistory();
+                updateLogDisplay('A'); updateLogDisplay('B');
+            }
+        }
+    </script>
+
+<script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                .then(registration => console.log('ServiceWorker登録成功'))
+                .catch(err => console.log('ServiceWorker登録失敗', err));
+            });
+        }
+    </script>
+
+</body>
+</html>
